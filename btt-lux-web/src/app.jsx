@@ -4,26 +4,35 @@ import {
   Routes,
   Route,
   Link,
+  Navigate,
   useNavigate,
-  useLocation,
 } from "react-router-dom";
 import { supabase } from "./supabase";
-import {
-  LogOut,
-  User,
-  Plus,
-  Home,
-  ShoppingCart,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, Home } from "lucide-react";
 
 // ---------- Composant : Navbar ----------
-function Navbar({ user }: { user: any }) {
+function Navbar({ user }) {
   const navigate = useNavigate();
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login");
+    setLogoutError("");
+    setLoggingOut(true);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        setLogoutError(error.message);
+        return;
+      }
+      navigate("/login");
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error ? error.message : "Impossible de se déconnecter.",
+      );
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -32,6 +41,11 @@ function Navbar({ user }: { user: any }) {
         <Home size={24} /> <span className="font-bold text-xl">BTT-LUX</span>
       </div>
       <div className="flex items-center gap-4">
+        {logoutError && (
+          <span role="alert" className="text-sm">
+            Échec de la déconnexion : {logoutError}
+          </span>
+        )}
         <Link to="/catalogue" className="hover:underline">
           Catalogue
         </Link>
@@ -43,9 +57,10 @@ function Navbar({ user }: { user: any }) {
             <span>Bonjour, {user.email}</span>
             <button
               onClick={handleLogout}
+              disabled={loggingOut}
               className="bg-red-500 hover:bg-red-600 px-3 py-1 rounded text-sm"
             >
-              Déconnexion
+              {loggingOut ? "Déconnexion..." : "Déconnexion"}
             </button>
           </>
         ) : (
@@ -77,20 +92,25 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError("");
-    const { error: err } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (err) {
-      setError(err.message);
+    try {
+      const { error: err } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (err) {
+        setError(err.message);
+        return;
+      }
+      navigate("/catalogue");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Une erreur est survenue.");
+    } finally {
       setLoading(false);
-      return;
     }
-    navigate("/catalogue");
   };
 
   return (
@@ -106,8 +126,14 @@ function LoginPage() {
         )}
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Email</label>
+            <label
+              htmlFor="login-email"
+              className="block text-sm font-medium mb-1"
+            >
+              Email
+            </label>
             <input
+              id="login-email"
               type="email"
               required
               className="w-full border p-2 rounded"
@@ -116,10 +142,14 @@ function LoginPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium mb-1"
+            >
               Mot de passe
             </label>
             <input
+              id="login-password"
               type="password"
               required
               className="w-full border p-2 rounded"
@@ -154,17 +184,22 @@ function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError("");
-    const { error: err } = await supabase.auth.signUp({ email, password });
-    if (err) {
-      setError(err.message);
+    try {
+      const { error: err } = await supabase.auth.signUp({ email, password });
+      if (err) {
+        setError(err.message);
+        return;
+      }
+      navigate("/login");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Une erreur est survenue.");
+    } finally {
       setLoading(false);
-      return;
     }
-    navigate("/login");
   };
 
   return (
@@ -180,8 +215,14 @@ function RegisterPage() {
         )}
         <form onSubmit={handleRegister} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Email</label>
+            <label
+              htmlFor="register-email"
+              className="block text-sm font-medium mb-1"
+            >
+              Email
+            </label>
             <input
+              id="register-email"
               type="email"
               required
               className="w-full border p-2 rounded"
@@ -190,10 +231,14 @@ function RegisterPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">
+            <label
+              htmlFor="register-password"
+              className="block text-sm font-medium mb-1"
+            >
               Mot de passe
             </label>
             <input
+              id="register-password"
               type="password"
               required
               className="w-full border p-2 rounded"
@@ -222,20 +267,33 @@ function RegisterPage() {
 
 // ---------- Page : Catalogue ----------
 function CataloguePage() {
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     fetchProducts();
   }, []);
 
   async function fetchProducts() {
-    const { data, error } = await supabase
-      .from("products")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (!error) setProducts(data || []);
-    setLoading(false);
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("products")
+        .select(
+          "id, name, category, thickness, price_ttc, stock_status, created_at",
+        )
+        .order("created_at", { ascending: false });
+      if (fetchError) throw fetchError;
+      setProducts(data || []);
+    } catch (fetchError) {
+      setError(
+        fetchError instanceof Error
+          ? fetchError.message
+          : "Impossible de charger les produits.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (loading)
@@ -253,6 +311,11 @@ function CataloguePage() {
         </Link>
       </div>
 
+      {error && (
+        <p role="alert" className="text-center text-red-700">
+          Impossible de charger les produits : {error}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {products.map((p) => (
           <div
@@ -270,7 +333,7 @@ function CataloguePage() {
             </span>
           </div>
         ))}
-        {products.length === 0 && (
+        {!error && products.length === 0 && (
           <p className="col-span-full text-center text-gray-500">
             Aucun produit pour le moment.
           </p>
@@ -281,36 +344,56 @@ function CataloguePage() {
 }
 
 // ---------- Page : Devis ----------
-function QuotePage({ user }: { user: any }) {
+function QuotePage({ user }) {
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [surface, setSurface] = useState("");
   const [panelCount, setPanelCount] = useState("");
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    const { error: err } = await supabase.from("quotes").insert({
-      user_id: user.id,
-      city,
-      address,
-      floor: 0,
-      surface: parseFloat(surface) || 0,
-      panel_count: parseInt(panelCount) || 0,
-      unit_price: 0,
-      estimated_cost: 0,
-      total_final: 0,
-      status: "envoye",
-    });
-    if (err) {
-      setError(err.message);
+    const surfaceValue = Number(surface);
+    const panelCountValue = Number(panelCount);
+    if (!Number.isFinite(surfaceValue) || surfaceValue <= 0) {
+      setError("La surface doit être supérieure à zéro.");
       return;
     }
-    setSuccess(true);
-    setTimeout(() => navigate("/catalogue"), 2000);
+    if (!Number.isInteger(panelCountValue) || panelCountValue <= 0) {
+      setError("Le nombre de panneaux doit être un entier supérieur à zéro.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error: submitError } = await supabase.from("quotes").insert({
+        user_id: user.id,
+        city,
+        address,
+        floor: 0,
+        surface: surfaceValue,
+        panel_count: panelCountValue,
+        unit_price: 0,
+        estimated_cost: 0,
+        total_final: 0,
+        status: "envoye",
+      });
+      if (submitError) throw submitError;
+      setSuccess(true);
+      setTimeout(() => navigate("/catalogue"), 2000);
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Impossible d'envoyer la demande.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -331,8 +414,14 @@ function QuotePage({ user }: { user: any }) {
           )}
 
           <div>
-            <label className="block text-sm font-medium mb-1">Ville</label>
+            <label
+              htmlFor="quote-city"
+              className="block text-sm font-medium mb-1"
+            >
+              Ville
+            </label>
             <input
+              id="quote-city"
               type="text"
               required
               className="w-full border p-2 rounded"
@@ -341,8 +430,14 @@ function QuotePage({ user }: { user: any }) {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Adresse</label>
+            <label
+              htmlFor="quote-address"
+              className="block text-sm font-medium mb-1"
+            >
+              Adresse
+            </label>
             <input
+              id="quote-address"
               type="text"
               required
               className="w-full border p-2 rounded"
@@ -352,11 +447,17 @@ function QuotePage({ user }: { user: any }) {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">
+              <label
+                htmlFor="quote-surface"
+                className="block text-sm font-medium mb-1"
+              >
                 Surface (m²)
               </label>
               <input
+                id="quote-surface"
                 type="number"
+                min="0.1"
+                step="any"
                 required
                 className="w-full border p-2 rounded"
                 value={surface}
@@ -364,11 +465,17 @@ function QuotePage({ user }: { user: any }) {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">
+              <label
+                htmlFor="quote-panel-count"
+                className="block text-sm font-medium mb-1"
+              >
                 Nombre de panneaux
               </label>
               <input
+                id="quote-panel-count"
                 type="number"
+                min="1"
+                step="1"
                 required
                 className="w-full border p-2 rounded"
                 value={panelCount}
@@ -378,9 +485,10 @@ function QuotePage({ user }: { user: any }) {
           </div>
           <button
             type="submit"
+            disabled={submitting}
             className="w-full bg-blue-600 text-white py-3 rounded hover:bg-blue-700 font-medium"
           >
-            Envoyer la demande
+            {submitting ? "Envoi en cours..." : "Envoyer la demande"}
           </button>
         </form>
       )}
@@ -393,39 +501,58 @@ function QuotePage({ user }: { user: any }) {
   );
 }
 
-// ---------- Page : Protégée (vérifie connexion) ----------
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  if (!user) return <div className="text-center py-20">Redirection...</div>;
-  return <>{children}</>;
-}
-
 // ---------- Contexte d'authentification simple ----------
 function useAuth() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
-
+    let active = true;
+    let receivedAuthEvent = false;
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
+      (_event, session) => {
+        if (!active) return;
+        receivedAuthEvent = true;
         setUser(session?.user ?? null);
+        setError("");
         setLoading(false);
       },
     );
-    return () => authListener?.subscription?.unsubscribe?.();
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session }, error: sessionError }) => {
+        if (!active || receivedAuthEvent) return;
+        if (sessionError) {
+          setError(sessionError.message);
+        } else {
+          setUser(session?.user ?? null);
+        }
+        setLoading(false);
+      })
+      .catch((sessionError) => {
+        if (!active || receivedAuthEvent) return;
+        setError(
+          sessionError instanceof Error
+            ? sessionError.message
+            : "Impossible de vérifier la session.",
+        );
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      authListener?.subscription?.unsubscribe?.();
+    };
   }, []);
 
-  return { user, loading };
+  return { user, loading, error };
 }
 
 // ---------- Application principale ----------
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, error } = useAuth();
 
   if (loading) {
     return (
@@ -435,10 +562,18 @@ export default function App() {
     );
   }
 
+  if (error) {
+    return (
+      <div role="alert" className="flex items-center justify-center h-screen">
+        Impossible de vérifier la session : {error}
+      </div>
+    );
+  }
+
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-gray-50">
-        {user && <Navbar user={user} />}
+        <Navbar user={user} />
         <Routes>
           <Route
             path="/login"
@@ -466,11 +601,19 @@ export default function App() {
               )
             }
           />
+          <Route
+            path="*"
+            element={
+              <div className="text-center py-20">
+                <h1 className="text-2xl font-bold mb-4">Page introuvable</h1>
+                <Link to="/catalogue" className="text-blue-600">
+                  Retour au catalogue
+                </Link>
+              </div>
+            }
+          />
         </Routes>
       </div>
     </BrowserRouter>
   );
 }
-
-// Petit composant Navigate manquant dans l'import ci-dessus, on l'ajoute :
-import { Navigate } from "react-router-dom";
