@@ -9,6 +9,8 @@ import {
 } from "react-router-dom";
 import { supabase } from "./supabase";
 import { Plus, Home } from "lucide-react";
+import PaymentPage from "./pages/PaymentPage";
+import QuoteListPage from "./pages/QuoteListPage";
 
 // ---------- Composant : Navbar ----------
 function Navbar({ user }) {
@@ -52,6 +54,11 @@ function Navbar({ user }) {
         <Link to="/devis" className="hover:underline">
           Demander un devis
         </Link>
+        {user && (
+          <Link to="/mes-devis" className="hover:underline">
+            Mes devis
+          </Link>
+        )}
         {user ? (
           <>
             <span>Bonjour, {user.email}</span>
@@ -344,7 +351,7 @@ function CataloguePage() {
 }
 
 // ---------- Page : Devis ----------
-function QuotePage({ user }) {
+function QuotePage() {
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [surface, setSurface] = useState("");
@@ -371,16 +378,10 @@ function QuotePage({ user }) {
     setSubmitting(true);
     try {
       const { error: submitError } = await supabase.from("quotes").insert({
-        user_id: user.id,
         city,
         address,
-        floor: 0,
         surface: surfaceValue,
         panel_count: panelCountValue,
-        unit_price: 0,
-        estimated_cost: 0,
-        total_final: 0,
-        status: "envoye",
       });
       if (submitError) throw submitError;
       setSuccess(true);
@@ -589,7 +590,7 @@ export default function App() {
             path="/devis"
             element={
               user ? (
-                <QuotePage user={user} />
+                <QuotePage />
               ) : (
                 <div className="text-center py-20">
                   Veuillez vous{" "}
@@ -601,6 +602,8 @@ export default function App() {
               )
             }
           />
+          <Route path="/mes-devis" element={<QuoteListPage />} />
+          <Route path="/paiement/:id" element={<PaymentPage />} />
           <Route
             path="*"
             element={
