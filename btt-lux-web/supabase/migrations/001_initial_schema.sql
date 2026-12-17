@@ -156,7 +156,7 @@ create table if not exists otp_codes (
 );
 
 -- ==========================================
--- ACTIVER LA SÉCURITÉ RLS (Row Level Security)
+-- ACTIVER LA SÉCURITÉ RLS
 -- ==========================================
 alter table products enable row level security;
 alter table accessories enable row level security;
@@ -170,22 +170,35 @@ alter table professionals enable row level security;
 alter table otp_codes enable row level security;
 
 -- ==========================================
--- POLITIQUES RLS
+-- POLITIQUES RLS (idempotentes)
 -- ==========================================
 
--- Lecture publique pour les catalogues
+-- Supprimer et recréer pour éviter l'erreur "already exists"
+drop policy if exists "Public read products" on products;
 create policy "Public read products" on products for select using ( true );
+
+drop policy if exists "Public read accessories" on accessories;
 create policy "Public read accessories" on accessories for select using ( true );
+
+drop policy if exists "Public read professionals" on professionals;
 create policy "Public read professionals" on professionals for select using ( true );
 
--- Les utilisateurs authentifiés gèrent leurs propres données
+drop policy if exists "Users own quotes" on quotes;
 create policy "Users own quotes" on quotes for all using ( auth.uid() = user_id );
+
+drop policy if exists "Users own payments" on payments;
 create policy "Users own payments" on payments for all using ( auth.uid() = user_id );
+
+drop policy if exists "Users own notifications" on notifications;
 create policy "Users own notifications" on notifications for all using ( auth.uid() = user_id );
+
+drop policy if exists "Users own otp_codes" on otp_codes;
 create policy "Users own otp_codes" on otp_codes for all using ( auth.uid() = user_id );
 
--- Techniciens voient leurs missions et visites
+drop policy if exists "Technicians own missions" on missions;
 create policy "Technicians own missions" on missions for all using ( auth.uid() = technician_id );
+
+drop policy if exists "Technicians own site_visits" on site_visits;
 create policy "Technicians own site_visits" on site_visits for all using ( auth.uid() = technician_id );
 
 -- ==========================================
